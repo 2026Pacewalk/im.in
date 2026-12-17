@@ -27,7 +27,9 @@ export default function ProductCard({ product }: { product: WishlistItem }) {
         <div className="relative aspect-[4/5] overflow-hidden bg-gradient-to-br from-brand-50 to-cream">
           {img ? (
             <Image
-              src={img.src}
+              // 370x475 thumbnail (same 4:5 shape as the card) instead of the
+              // full-size upload: ~5-10x fewer bytes on listing pages.
+              src={(img as { thumbnail?: string }).thumbnail || img.src}
               alt={img.alt ? decode(img.alt) : name}
               fill
               sizes="(max-width: 768px) 50vw, 20vw"
