@@ -36,6 +36,7 @@ export async function generateMetadata(
     getYoast("product", slug),
     getProductBySlug(slug),
   ]);
+  if (!product) notFound(); // real 404, not a soft 404
   return yoastToMetadata(yoast, {
     title: product ? `${decode(product.name)} | InviteMart` : "Product | InviteMart",
     description: product

@@ -19,25 +19,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     getProducts({ perPage: 5000 }).catch(() => ({ items: [] as { slug: string }[] })),
     getAllStoreCategories().catch(() => [] as { slug: string }[]),
   ]);
-  const now = new Date();
 
   const pages: MetadataRoute.Sitemap = STATIC_PAGES.map((p) => ({
     url: `${SITE}${p}`,
-    lastModified: now,
     changeFrequency: "weekly",
     priority: p === "" ? 1 : 0.6,
   }));
 
   const cats: MetadataRoute.Sitemap = categories.map((c) => ({
     url: `${SITE}/product-category/${c.slug}`,
-    lastModified: now,
     changeFrequency: "weekly",
     priority: 0.7,
   }));
 
   const products: MetadataRoute.Sitemap = productsRes.items.map((p) => ({
     url: `${SITE}/product/${p.slug}`,
-    lastModified: now,
     changeFrequency: "weekly",
     priority: 0.8,
   }));

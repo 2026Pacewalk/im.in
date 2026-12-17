@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Poppins, Playfair_Display } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -9,6 +10,40 @@ import WishlistProvider from "@/components/WishlistProvider";
 import AuthProvider from "@/components/AuthProvider";
 import WhatsAppFloat from "@/components/WhatsAppFloat";
 import { SITE } from "@/lib/wp";
+
+// GA4: set NEXT_PUBLIC_GA4_ID=G-XXXXXXXXXX in the VPS .env, then deploy.
+const GA4_ID = process.env.NEXT_PUBLIC_GA4_ID;
+
+const siteSchema = [
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": `${SITE}/#organization`,
+    name: "InviteMart",
+    url: SITE,
+    contactPoint: {
+      "@type": "ContactPoint",
+      telephone: "+91-73073-44844",
+      contactType: "customer service",
+      areaServed: "IN",
+      availableLanguage: ["en", "hi"],
+    },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": `${SITE}/#website`,
+    name: "InviteMart",
+    url: SITE,
+    inLanguage: "en-IN",
+    publisher: { "@id": `${SITE}/#organization` },
+    potentialAction: {
+      "@type": "SearchAction",
+      target: `${SITE}/shop?q={search_term_string}`,
+      "query-input": "required name=search_term_string",
+    },
+  },
+];
 
 const poppins = Poppins({
   variable: "--font-poppins",
@@ -46,6 +81,24 @@ export default function RootLayout({
       className={`${poppins.variable} ${playfair.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-cream text-ink">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(siteSchema) }}
+        />
+        {GA4_ID && (
+          <>
+            <Script
+              src={`https://www.googletagmanager.com/gtag/js?id=${GA4_ID}`}
+              strategy="afterInteractive"
+            />
+            <Script id="ga4" strategy="afterInteractive">
+              {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
+gtag('js',new Date());gtag('config','${GA4_ID}');
+document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href*="wa.me"],a[href*="whatsapp"]');
+if(a)gtag('event','whatsapp_click',{link_url:a.href,page_path:location.pathname});});`}
+            </Script>
+          </>
+        )}
         <AuthProvider>
           <WishlistProvider>
             <CartProvider>

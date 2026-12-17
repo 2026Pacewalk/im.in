@@ -1,4 +1,3 @@
-import { SITE } from "@/lib/wp";
 
 const GOOGLE_REVIEWS_URL =
   "https://www.google.com/maps/search/?api=1&query=InviteMART+Digital+Invitation+Maker";
@@ -66,24 +65,6 @@ function GoogleG({ size = 44 }: { size?: number }) {
 }
 
 export default function Testimonials() {
-  const schema = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: "InviteMart Digital Invitations",
-    url: SITE,
-    aggregateRating: {
-      "@type": "AggregateRating",
-      ratingValue: "5.0",
-      reviewCount: "643",
-    },
-    review: REVIEWS.map((r) => ({
-      "@type": "Review",
-      author: { "@type": "Person", name: r.name },
-      reviewRating: { "@type": "Rating", ratingValue: "5", bestRating: "5" },
-      reviewBody: r.text,
-    })),
-  };
-
   return (
     <section className="border-t border-black/5 bg-white">
       <div className="mx-auto max-w-7xl px-4 py-16">
@@ -162,10 +143,6 @@ export default function Testimonials() {
         </div>
       </div>
 
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
-      />
     </section>
   );
 }

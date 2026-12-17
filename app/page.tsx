@@ -54,8 +54,11 @@ export default async function Home() {
               ✦ Premium Digital Invitations
             </p>
             <h1 className="font-display text-4xl font-bold leading-tight md:text-6xl">
-              Invitations as memorable as the moment
+              Digital Invitation Cards &amp; Video Invites, Made for You
             </h1>
+            <p className="mt-3 font-display text-xl text-gold-soft md:text-2xl">
+              Invitations as memorable as the moment
+            </p>
             <p className="mx-auto mt-5 max-w-xl text-lg text-white/80">
               Custom wedding cards, invitation videos, e-cards and PDF invites —
               beautifully personalised and ready to share in minutes.

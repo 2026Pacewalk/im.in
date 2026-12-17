@@ -36,6 +36,7 @@ export async function generateMetadata(
     getYoast("product_cat", catSlug),
     getTermBySlug("product_cat", catSlug),
   ]);
+  if (!term) notFound(); // real 404, not "Page not found" with HTTP 200
   return yoastToMetadata(yoast, {
     title: term ? `${decode(term.name)} | InviteMart` : "Category | InviteMart",
     description: term?.description
