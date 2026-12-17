@@ -34,6 +34,13 @@ const nextConfig: NextConfig = {
       // Google Search Console had /sitemap (the HTML page) submitted as a
       // sitemap. Redirect it to the real XML so the submission resolves.
       { source: "/sitemap", destination: "/sitemap.xml", permanent: true },
+      // Old WordPress blog tags and their feeds
+      { source: "/tag/:slug/feed", destination: "/blog", permanent: true },
+      { source: "/tag/:slug", destination: "/blog", permanent: true },
+      // Shopify-style URLs (from the .com store) that Google tried on .in
+      { source: "/collections/:c/products/:p", destination: "/product/:p", permanent: true },
+      { source: "/products/:p", destination: "/product/:p", permanent: true },
+      { source: "/collections/:c", destination: "/shop", permanent: true },
     ];
   },
   async headers() {

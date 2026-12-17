@@ -1,10 +1,19 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { permanentRedirect } from "next/navigation";
 import { getProducts, getTermBySlug, getYoast, decode } from "@/lib/wp";
 import { yoastToMetadata } from "@/lib/seo";
 import ProductGrid from "@/components/ProductGrid";
 
 export const revalidate = 3600;
+
+/** Old WordPress tags with no products left: 301 to a shop search for the same words. */
+function tagFallback(slug: string): string {
+  let s = slug;
+  try {
+    s = decodeURIComponent(slug);
+  } catch {}
+  return `/shop?q=${encodeURIComponent(s.replace(/-/g, " ").trim())}`;
+}
 
 export async function generateMetadata(
   props: PageProps<"/product-tag/[slug]">
@@ -14,9 +23,14 @@ export async function generateMetadata(
     getYoast("product_tag", slug),
     getTermBySlug("product_tag", slug),
   ]);
-  return yoastToMetadata(yoast, {
-    title: term ? `${decode(term.name)} | InviteMart` : "Tag | InviteMart",
+  if (!term) permanentRedirect(tagFallback(slug));
+  const meta = yoastToMetadata(yoast, {
+    title: `${decode(term.name)} Invitations | InviteMart`,
+    description: `Browse ${term.count} ${decode(term.name).toLowerCase()} designs — digital invitation cards and videos, delivered on WhatsApp.`,
   });
+  // Thousands of near-duplicate tag pages: keep them crawlable (links pass
+  // value to products) but out of the index so they don't dilute categories.
+  return { ...meta, robots: { index: false, follow: true } };
 }
 
 export default async function TagPage(props: PageProps<"/product-tag/[slug]">) {
@@ -25,7 +39,7 @@ export default async function TagPage(props: PageProps<"/product-tag/[slug]">) {
   const page = Number(typeof sp.page === "string" ? sp.page : 1) || 1;
 
   const term = await getTermBySlug("product_tag", slug);
-  if (!term) notFound();
+  if (!term) permanentRedirect(tagFallback(slug));
 
   const { items, total, totalPages } = await getProducts({
     tag: slug,

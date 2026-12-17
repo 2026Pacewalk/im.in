@@ -129,6 +129,27 @@ export function catalogAllCategories(): StoreCategory[] {
   return load().categories;
 }
 
+/**
+ * Product tags have no name/description in the catalog, only slugs on each
+ * product. Build a term from them so /product-tag/<slug> renders instead of
+ * 404ing (WordPress is no longer reachable at runtime).
+ */
+export function catalogTagTerm(slug: string): WpTerm | null {
+  let s = slug;
+  try {
+    s = decodeURIComponent(slug);
+  } catch {}
+  const count = load().products.filter((p) =>
+    p.tags.some((t) => t.slug === slug || t.slug === s)
+  ).length;
+  if (!count) return null;
+  const name = s
+    .split("-")
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w))
+    .join(" ");
+  return { id: 0, name, slug, count, description: "" } as unknown as WpTerm;
+}
+
 export function catalogTerm(slug: string): WpTerm | null {
   const c = load().categories.find((x) => x.slug === slug);
   if (!c) return null;

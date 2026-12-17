@@ -462,6 +462,11 @@ export async function getTermBySlug(
     const { catalogTerm } = await import("./catalog");
     return catalogTerm(slug);
   }
+  if (taxonomy === "product_tag") {
+    const { catalogTagTerm } = await import("./catalog");
+    const t = catalogTagTerm(slug);
+    if (t) return t;
+  }
   try {
     const data = await api<WpTerm[]>(
       `${WP}/${taxonomy}?slug=${encodeURIComponent(slug)}`
