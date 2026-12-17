@@ -1,5 +1,6 @@
 import { checkStatus } from "@/lib/phonepe";
 import { getOrder, setOrderStatus, type OrderStatus } from "@/lib/order-store";
+import { clearCart } from "@/lib/cart";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/phonepe/status/
 
     // Already settled — return as-is.
     if (order.status !== "PENDING") {
+      if (order.status === "PAID") await clearCart();
       return Response.json({ status: order.status, orderId, amount: order.amount });
     }
 
@@ -27,6 +29,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/phonepe/status/
         phonepeTransactionId: res.phonepeTransactionId,
       });
       status = "PAID";
+      await clearCart(); // the customer's own browser is on this request
     } else if (res.state === "FAILED") {
       await setOrderStatus(orderId, "FAILED", { paymentCode: res.code });
       status = "FAILED";

@@ -98,6 +98,11 @@ export function catalogQuery(q: ProductQuery = {}) {
   return { items: items.slice(start, start + perPage) as unknown as StoreProduct[], total, totalPages };
 }
 
+/** Light product by numeric id (cart pricing). */
+export function catalogProductById(id: number): LightProduct | null {
+  return load().products.find((p) => p.id === id) ?? null;
+}
+
 /** Full product (description, all images) from the per-product detail file. */
 export function catalogProductBySlug(slug: string): StoreProduct | null {
   if (!/^[a-z0-9-]+$/i.test(slug)) return null; // guard path traversal

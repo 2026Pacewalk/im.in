@@ -1,129 +1,139 @@
-// Server-side proxy for the WooCommerce Store API cart.
-// We talk to invitemart.in from the Next server (no browser CORS), and persist
-// the Store API Cart-Token in an httpOnly cookie so the visitor keeps one cart.
+// Self-hosted cart. The old WooCommerce Store API (on the retired WordPress)
+// no longer answers, so the cart now lives in an httpOnly cookie holding only
+// product ids + quantities. Names, images and PRICES always come from the
+// server-side catalog, so the client can never change what it pays.
 import "server-only";
 import { cookies } from "next/headers";
 import { SITE } from "./wp";
-import type { Cart } from "./cart-types";
+import { catalogProductById } from "./catalog";
+import type { Cart, CartItem } from "./cart-types";
 
-const STORE = `${SITE}/wp-json/wc/store/v1`;
-export const CART_COOKIE = "im_cart_token";
-const NONCE_COOKIE = "im_cart_nonce";
+export const CART_COOKIE = "im_cart_v2";
+const MAX_QTY = 20;
+const MAX_LINES = 30;
 
-interface StoreResult {
-  data: unknown;
-  token: string | null;
-  nonce: string | null;
-  status: number;
-}
+type Line = { id: number; q: number };
 
-async function call(
-  path: string,
-  init: { method?: string; body?: unknown; token?: string | null; nonce?: string | null } = {}
-): Promise<StoreResult> {
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (init.body) headers["Content-Type"] = "application/json";
-  if (init.token) headers["Cart-Token"] = init.token;
-  if (init.nonce) headers["Nonce"] = init.nonce;
-
-  const res = await fetch(`${STORE}${path}`, {
-    method: init.method || "GET",
-    headers,
-    body: init.body ? JSON.stringify(init.body) : undefined,
-    cache: "no-store",
-  });
-
-  let data: unknown = null;
+async function readLines(): Promise<Line[]> {
+  const raw = (await cookies()).get(CART_COOKIE)?.value;
+  if (!raw) return [];
   try {
-    data = await res.json();
+    const parsed = JSON.parse(decodeURIComponent(raw)) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((l) => ({ id: Number(l?.id), q: Math.floor(Number(l?.q)) }))
+      .filter((l) => Number.isInteger(l.id) && l.id > 0 && l.q > 0)
+      .map((l) => ({ id: l.id, q: Math.min(l.q, MAX_QTY) }))
+      .slice(0, MAX_LINES);
   } catch {
-    /* ignore */
+    return [];
   }
-  return {
-    data,
-    token: res.headers.get("Cart-Token"),
-    nonce: res.headers.get("Nonce"),
-    status: res.status,
-  };
 }
 
-/** Read the cart token from the cookie (if any). */
-async function readToken(): Promise<string | null> {
-  return (await cookies()).get(CART_COOKIE)?.value ?? null;
-}
-async function readNonce(): Promise<string | null> {
-  return (await cookies()).get(NONCE_COOKIE)?.value ?? null;
-}
-
-async function save(token: string | null, nonce: string | null) {
-  const jar = await cookies();
-  const opts = {
+async function writeLines(lines: Line[]) {
+  (await cookies()).set(CART_COOKIE, encodeURIComponent(JSON.stringify(lines)), {
     httpOnly: true,
-    sameSite: "lax" as const,
+    sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 60 * 60 * 24 * 30,
-  };
-  if (token) jar.set(CART_COOKIE, token, opts);
-  if (nonce) jar.set(NONCE_COOKIE, nonce, opts);
+  });
 }
 
-/** GET the current cart and refresh token + nonce. */
-export async function fetchCart(): Promise<{
-  cart: Cart;
-  token: string | null;
-  nonce: string | null;
-}> {
-  const token = await readToken();
-  const res = await call("/cart", { token });
-  await save(res.token, res.nonce);
+/** Build the Store-API-shaped cart the UI already understands. */
+function build(lines: Line[]): Cart {
+  const items: CartItem[] = [];
+  let total = 0;
+  let minor = 2;
+  let symbol = "₹";
+  let prefix = "₹";
+  let suffix = "";
+  for (const l of lines) {
+    const p = catalogProductById(l.id);
+    if (!p || !p.is_in_stock) continue;
+    const price = Number(p.prices.price);
+    if (!Number.isFinite(price) || price <= 0) continue;
+    minor = p.prices.currency_minor_unit ?? minor;
+    symbol = p.prices.currency_symbol || symbol;
+    prefix = p.prices.currency_prefix ?? prefix;
+    suffix = p.prices.currency_suffix ?? suffix;
+    const cur = {
+      currency_minor_unit: minor,
+      currency_symbol: symbol,
+      currency_prefix: prefix,
+      currency_suffix: suffix,
+    };
+    const line = price * l.q;
+    total += line;
+    items.push({
+      key: String(p.id),
+      id: p.id,
+      quantity: l.q,
+      name: p.name,
+      permalink: `${SITE}/product/${p.slug}`,
+      images: (p.images || []).slice(0, 1).map((i) => ({
+        id: i.id,
+        src: i.src,
+        thumbnail: i.thumbnail,
+        alt: i.alt,
+      })),
+      prices: { ...cur, price: String(price), regular_price: String(p.prices.regular_price || price) },
+      totals: { ...cur, line_total: String(line) },
+    });
+  }
   return {
-    cart: res.data as Cart,
-    token: res.token || token,
-    nonce: res.nonce,
+    items_count: items.reduce((n, i) => n + i.quantity, 0),
+    items,
+    totals: {
+      currency_minor_unit: minor,
+      currency_symbol: symbol,
+      currency_prefix: prefix,
+      currency_suffix: suffix,
+      total_items: String(total),
+      total_price: String(total),
+    },
+    needs_payment: total > 0,
   };
 }
 
-/**
- * Run a cart mutation. Uses the cached token + nonce for a single round-trip;
- * if the nonce is missing or rejected, refreshes via a GET and retries once.
- */
-async function mutate(path: string, body: unknown): Promise<Cart> {
-  let token = await readToken();
-  let nonce = await readNonce();
-
-  // Refresh first only if we have no nonce yet.
-  if (!nonce) {
-    const pre = await call("/cart", { token });
-    token = pre.token || token;
-    nonce = pre.nonce;
-  }
-
-  let res = await call(path, { method: "POST", body, token, nonce });
-
-  // Nonce/token stale -> refresh and retry once.
-  if (res.status === 401 || res.status === 403) {
-    const pre = await call("/cart", { token });
-    token = pre.token || token;
-    nonce = pre.nonce;
-    res = await call(path, { method: "POST", body, token, nonce });
-  }
-
-  await save(res.token || token, res.nonce || nonce);
-  if (res.status >= 400) {
-    const msg =
-      (res.data as { message?: string })?.message || `Cart error ${res.status}`;
-    throw new Error(msg);
-  }
-  return res.data as Cart;
+/** Current cart (prices recomputed from the catalog on every read). */
+export async function fetchCart(): Promise<{ cart: Cart; token: null; nonce: null }> {
+  return { cart: build(await readLines()), token: null, nonce: null };
 }
 
-export function addItem(id: number, quantity = 1) {
-  return mutate("/cart/add-item", { id, quantity });
+export async function addItem(id: number, quantity = 1): Promise<Cart> {
+  const p = catalogProductById(id);
+  if (!p) throw new Error("This design is no longer available.");
+  if (!p.is_in_stock) throw new Error("This design is currently unavailable.");
+  const lines = await readLines();
+  const q = Math.max(1, Math.floor(quantity) || 1);
+  const existing = lines.find((l) => l.id === id);
+  if (existing) existing.q = Math.min(existing.q + q, MAX_QTY);
+  else lines.push({ id, q: Math.min(q, MAX_QTY) });
+  const next = lines.slice(0, MAX_LINES);
+  await writeLines(next);
+  return build(next);
 }
-export function updateItem(key: string, quantity: number) {
-  return mutate("/cart/update-item", { key, quantity });
+
+export async function updateItem(key: string, quantity: number): Promise<Cart> {
+  const id = Number(key);
+  let lines = await readLines();
+  const q = Math.floor(quantity);
+  lines = q <= 0
+    ? lines.filter((l) => l.id !== id)
+    : lines.map((l) => (l.id === id ? { ...l, q: Math.min(q, MAX_QTY) } : l));
+  await writeLines(lines);
+  return build(lines);
 }
-export function removeItem(key: string) {
-  return mutate("/cart/remove-item", { key });
+
+export async function removeItem(key: string): Promise<Cart> {
+  const id = Number(key);
+  const lines = (await readLines()).filter((l) => l.id !== id);
+  await writeLines(lines);
+  return build(lines);
+}
+
+/** Empty the cart (after a successful payment). */
+export async function clearCart(): Promise<void> {
+  await writeLines([]);
 }
