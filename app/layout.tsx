@@ -11,8 +11,8 @@ import AuthProvider from "@/components/AuthProvider";
 import WhatsAppFloat from "@/components/WhatsAppFloat";
 import { SITE } from "@/lib/wp";
 
-// GA4: set NEXT_PUBLIC_GA4_ID=G-XXXXXXXXXX in the VPS .env, then deploy.
-const GA4_ID = process.env.NEXT_PUBLIC_GA4_ID;
+// GA4 property "InviteMart.in" (stream: InviteMart.in Web). Env var overrides.
+const GA4_ID = process.env.NEXT_PUBLIC_GA4_ID || "G-G7EWMPXRXT";
 
 const siteSchema = [
   {
