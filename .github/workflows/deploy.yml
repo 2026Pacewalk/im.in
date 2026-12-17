@@ -1,0 +1,37 @@
+# Auto-deploy: every push to main runs /home/invitemart/deploy.sh on the VPS.
+# The SSH key is locked (in authorized_keys) to that one command, so even if
+# the key leaked it could only redeploy the site.
+name: Deploy to VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: deploy-invitemart
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Set up SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Run deploy.sh on the VPS
+        run: |
+          ssh -i ~/.ssh/deploy_key -o ServerAliveInterval=30 \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" deploy
+
+      - name: Check the live site
+        run: |
+          sleep 10
+          code=$(curl -s -o /dev/null -w "%{http_code}" https://invitemart.in/)
+          echo "Homepage HTTP $code"
+          test "$code" = "200"
